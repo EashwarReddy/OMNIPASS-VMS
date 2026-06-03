@@ -1,0 +1,6 @@
+{
+  "name": "OmniPass VMS",
+  "description": "Enterprise-grade Visitor Management System with role-based access, QR scanning, face verification, and real-time tracking.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": []
+}

@@ -1,0 +1,221 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // 0. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn();
+    }
+
+    function isMasterAdmin() {
+      return isSignedIn() && 
+             request.auth.token.keys().contains('email') && 
+             request.auth.token.email.lower() == 'eashwar950@gmail.com';
+    }
+
+    function hasRole(role) {
+      return isSignedIn() && (
+        isMasterAdmin() ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && (
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == role
+        ))
+      );
+    }
+
+    function isAdmin() {
+      return hasRole('admin');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function getVisit(visitId) {
+      return get(/databases/$(database)/documents/visits/$(visitId)).data;
+    }
+
+    function visitExists(visitId) {
+      return exists(/databases/$(database)/documents/visits/$(visitId));
+    }
+
+    // --- User Profiles ---
+    match /users/{userId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && request.auth.uid == userId && (
+        incoming().role == 'visitor' || isMasterAdmin()
+      );
+      allow update: if isSignedIn() && (
+        isMasterAdmin() ||
+        (request.auth.uid == userId && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt'])) ||
+        isAdmin()
+      );
+      allow delete: if isAdmin();
+    }
+
+    // --- Checks for Visit Entity ---
+    function isValidVisit(data) {
+      return data.firstName is string && data.firstName.size() <= 100 &&
+             data.lastName is string && data.lastName.size() <= 100 &&
+             data.pnr is string && data.pnr.size() >= 6 && data.pnr.size() <= 10;
+    }
+
+    // --- Visits ---
+    match /visits/{visitId} {
+      allow read: if (isSignedIn() && (
+        resource.data.visitorId == request.auth.uid ||
+        resource.data.visitorEmail == request.auth.token.email ||
+        resource.data.hostId == request.auth.uid ||
+        resource.data.officialEmail == request.auth.token.email ||
+        isAdmin() || hasRole('planner') || hasRole('security') || isMasterAdmin()
+      )) || (
+        resource.data.pnr != null
+      );
+
+      allow create: if (isEmailVerified() || isAdmin() || isMasterAdmin()) && (
+        isAdmin() || isMasterAdmin() ||
+        (incoming().visitorId == request.auth.uid && isValidVisit(incoming())) ||
+        (incoming().hostId == request.auth.uid && (hasRole('host') || hasRole('planner')) && isValidVisit(incoming())) ||
+        (hasRole('security') && incoming().isSpotRegistration == true && isValidVisit(incoming()))
+      );
+      
+      allow update: if (isEmailVerified() || isAdmin() || isMasterAdmin()) && (
+        isAdmin() || isMasterAdmin() ||
+        resource.data.hostId == request.auth.uid ||
+        resource.data.officialEmail == request.auth.token.email ||
+        // Security can update spot registrations or perform check-ins
+        (hasRole('security') && (
+           resource.data.isSpotRegistration == true ||
+           (incoming().status in ['checked-in', 'checked-out'] && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'entryTime', 'exitTime', 'updatedAt', 'livePhotoURL']))
+         )) ||
+        // Visitor can edit their own draft or cancel
+        ((resource.data.visitorId == request.auth.uid || resource.data.visitorEmail == request.auth.token.email) && (
+          resource.data.status == 'draft' ||
+          (incoming().status == 'cancelled' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+        ))
+      );
+      
+      allow delete: if isAdmin() || ((resource.data.visitorId == request.auth.uid || resource.data.visitorEmail == request.auth.token.email) && resource.data.status == 'draft');
+
+      // Sub-collections
+      match /travel/{id} {
+        allow read: if (isSignedIn() && (
+          visitExists(visitId) && (
+            getVisit(visitId).visitorId == request.auth.uid || 
+            getVisit(visitId).visitorEmail == request.auth.token.email || 
+            getVisit(visitId).hostId == request.auth.uid ||
+            getVisit(visitId).officialEmail == request.auth.token.email ||
+            isAdmin() || hasRole('planner')
+          )
+        )) || (
+          visitExists(visitId) && getVisit(visitId).pnr != null
+        );
+        allow write: if isSignedIn() && (
+          isAdmin() || 
+          hasRole('planner') || 
+          (visitExists(visitId) && getVisit(visitId).hostId == request.auth.uid)
+        );
+      }
+
+      match /accommodation/{id} {
+        allow read: if (isSignedIn() && (
+          visitExists(visitId) && (
+            getVisit(visitId).visitorId == request.auth.uid || 
+            getVisit(visitId).visitorEmail == request.auth.token.email || 
+            getVisit(visitId).hostId == request.auth.uid ||
+            getVisit(visitId).officialEmail == request.auth.token.email ||
+            isAdmin() || hasRole('planner')
+          )
+        )) || (
+          visitExists(visitId) && getVisit(visitId).pnr != null
+        );
+        allow write: if isSignedIn() && (
+          isAdmin() || 
+          hasRole('planner') || 
+          (visitExists(visitId) && getVisit(visitId).hostId == request.auth.uid)
+        );
+      }
+
+      match /assets/{id} {
+        allow read: if (isSignedIn() && (
+          visitExists(visitId) && (
+            getVisit(visitId).visitorId == request.auth.uid || 
+            getVisit(visitId).visitorEmail == request.auth.token.email || 
+            getVisit(visitId).hostId == request.auth.uid ||
+            getVisit(visitId).officialEmail == request.auth.token.email ||
+            isAdmin() || hasRole('security')
+          )
+        )) || (
+          visitExists(visitId) && getVisit(visitId).pnr != null
+        );
+        allow write: if isSignedIn() && (
+          isAdmin() || 
+          hasRole('security') || 
+          (visitExists(visitId) && getVisit(visitId).visitorId == request.auth.uid) || 
+          (visitExists(visitId) && getVisit(visitId).visitorEmail == request.auth.token.email) || 
+          (visitExists(visitId) && getVisit(visitId).hostId == request.auth.uid)
+        );
+      }
+
+      match /accessLogs/{id} {
+        allow read: if (isSignedIn() && (
+          visitExists(visitId) && (
+            getVisit(visitId).visitorId == request.auth.uid || 
+            getVisit(visitId).visitorEmail == request.auth.token.email || 
+            getVisit(visitId).hostId == request.auth.uid ||
+            getVisit(visitId).officialEmail == request.auth.token.email ||
+            isAdmin() || hasRole('security')
+          )
+        )) || (
+          visitExists(visitId) && getVisit(visitId).pnr != null
+        );
+        allow write: if isSignedIn() && (
+          isAdmin() || 
+          hasRole('security')
+        );
+      }
+
+      match /internalNotes/{id} {
+        allow read: if isSignedIn() && (
+          visitExists(visitId) && (
+            getVisit(visitId).visitorId == request.auth.uid || 
+            getVisit(visitId).visitorEmail == request.auth.token.email || 
+            getVisit(visitId).hostId == request.auth.uid ||
+            getVisit(visitId).officialEmail == request.auth.token.email ||
+            isAdmin() || hasRole('security')
+          )
+        );
+        allow write: if isSignedIn() && (
+          visitExists(visitId) && (
+            getVisit(visitId).hostId == request.auth.uid ||
+            getVisit(visitId).officialEmail == request.auth.token.email ||
+            isAdmin() || hasRole('security')
+          )
+        );
+      }
+    }
+
+    // --- Audit Logs ---
+    match /auditLogs/{logId} {
+      allow read: if isAdmin();
+      allow create: if isEmailVerified();
+    }
+  }
+}

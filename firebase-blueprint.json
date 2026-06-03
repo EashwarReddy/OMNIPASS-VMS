@@ -1,0 +1,152 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile with role-based access",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "displayName": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "role": { "type": "string", "enum": ["visitor", "host", "admin", "planner", "security"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role"]
+    },
+    "Visit": {
+      "title": "Visit",
+      "description": "Record of a visit request and its current status",
+      "type": "object",
+      "properties": {
+        "visitorId": { "type": "string" },
+        "visitorName": { "type": "string" },
+        "firstName": { "type": "string" },
+        "lastName": { "type": "string" },
+        "gender": { "type": "string" },
+        "visitorPhone": { "type": "string" },
+        "visitorEmail": { "type": "string" },
+        "organizationName": { "type": "string" },
+        "organizationPincode": { "type": "string" },
+        "organizationState": { "type": "string" },
+        "organizationDistrict": { "type": "string" },
+        "organizationAddress": { "type": "string" },
+        "idType": { "type": "string" },
+        "idNumber": { "type": "string" },
+        "visitorType": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "employeeToMeet": { "type": "string" },
+        "department": { "type": "string" },
+        "officialEmail": { "type": "string" },
+        "officialPhone": { "type": "string" },
+        "purpose": { "type": "string" },
+        "arrivalDateTime": { "type": "string", "format": "date-time" },
+        "departureDateTime": { "type": "string", "format": "date-time" },
+        "accommodationRequired": { "type": "boolean" },
+        "conveyanceRequired": { "type": "boolean" },
+        "hostId": { "type": "string" },
+        "hostEmail": { "type": "string" },
+        "status": { "type": "string", "enum": ["draft", "pending", "approved", "rejected", "checked-in", "checked-out", "cancelled"] },
+        "pnr": { "type": "string" },
+        "qrCode": { "type": "string" },
+        "idProofURL": { "type": "string" },
+        "livePhotoURL": { "type": "string" },
+        "isSpotRegistration": { "type": "boolean" },
+        "entryTime": { "type": "string", "format": "date-time" },
+        "exitTime": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["visitorId", "hostId", "status", "pnr", "firstName", "lastName", "employeeToMeet"]
+    },
+    "TravelPlan": {
+      "title": "Travel Plan",
+      "description": "Logistics details for a visitor's travel",
+      "type": "object",
+      "properties": {
+        "visitId": { "type": "string" },
+        "type": { "type": "string", "enum": ["pickup", "drop"] },
+        "details": { "type": "string" },
+        "trackingURL": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "AccommodationPlan": {
+      "title": "Accommodation Plan",
+      "description": "Stay details for a visitor",
+      "type": "object",
+      "properties": {
+        "visitId": { "type": "string" },
+        "hotelName": { "type": "string" },
+        "roomNumber": { "type": "string" },
+        "checkInDate": { "type": "string", "format": "date-time" },
+        "checkOutDate": { "type": "string", "format": "date-time" }
+      }
+    },
+    "Asset": {
+      "title": "Asset",
+      "description": "Items carried by the visitor",
+      "type": "object",
+      "properties": {
+        "visitId": { "type": "string" },
+        "description": { "type": "string" },
+        "serialNumber": { "type": "string" },
+        "type": { "type": "string" }
+      }
+    },
+    "Log": {
+      "title": "Audit Log",
+      "description": "System activity log",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "action": { "type": "string" },
+        "details": { "type": "string" },
+        "timestamp": { "type": "string", "format": "date-time" }
+      }
+    },
+    "InternalNote": {
+      "title": "Internal Note",
+      "description": "Back-and-forth internal notes between security personnel and hosts",
+      "type": "object",
+      "properties": {
+        "text": { "type": "string" },
+        "senderRole": { "type": "string", "enum": ["security", "host"] },
+        "senderName": { "type": "string" },
+        "senderUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["text", "senderRole", "senderName", "senderUid", "createdAt"]
+    }
+  },
+  "firestore": {
+    "users/{userId}": {
+      "schema": "User",
+      "description": "User profiles"
+    },
+    "visits/{visitId}": {
+      "schema": "Visit",
+      "description": "Visit requests"
+    },
+    "visits/{visitId}/travel": {
+      "schema": "TravelPlan",
+      "description": "Travel logistics for a visit"
+    },
+    "visits/{visitId}/accommodation": {
+      "schema": "AccommodationPlan",
+      "description": "Stay details for a visit"
+    },
+    "visits/{visitId}/assets": {
+      "schema": "Asset",
+      "description": "Assets declared during entry"
+    },
+    "visits/{visitId}/internalNotes": {
+      "schema": "InternalNote",
+      "description": "Internal communication logs for a specific visit"
+    },
+    "auditLogs/{logId}": {
+      "schema": "Log",
+      "description": "Audit trail"
+    }
+  }
+}
